@@ -613,6 +613,7 @@ footer{background:#1b110b}
         <button class="link-btn" type="button" id="proofRm" hidden>Remove screenshot</button>
         <small id="proofHelp"></small>
       </div>
+      <p style="font-size:.78rem;color:var(--s500)">When you tap Send order, your details and screenshot are saved so we can process your order.</p>
       <textarea id="summary" readonly hidden></textarea>
     </form>
   </div>
@@ -662,6 +663,7 @@ footer{background:#1b110b}
   <symbol id="i-wa" viewBox="0 0 24 24"><path d="M12 3a9 9 0 0 0-7.8 13.5L3 21l4.6-1.2A9 9 0 1 0 12 3z"/><path d="M9 8.2c.3-.5.8-.4 1 0l.7 1.5c.1.3 0 .5-.2.7l-.5.5c.6 1.2 1.5 2 2.7 2.6l.6-.6c.2-.2.5-.2.7-.1l1.5.8c.4.2.4.6.2 1-.5.9-1.5 1.2-2.6.8-2.5-.9-4.2-2.6-5-5-.3-1 0-1.8.9-2.2z" fill="currentColor" stroke="none"/></symbol>
 </svg>
 
+<script src="config.js"></script>
 <script>
 (function(){
   /* Set bag.Ze's WhatsApp number here, digits only with country code, e.g. '923001234567'. */
@@ -968,8 +970,25 @@ footer{background:#1b110b}
     if (!$('#fName').value.trim() || !$('#fPhone').value.trim()){ st.textContent = 'Enter your name and phone so we can reach you.'; return false; }
     buildSummary(); return true;
   }
+  /* Record the order for the admin dashboard. WhatsApp still opens as before. */
+  var orderId = '', orderSig = '';
+  function recordOrder(){
+    if (typeof BAGZEE_ENDPOINT !== 'string' || !BAGZEE_ENDPOINT) return;
+    var items = Object.keys(cart).filter(byId).map(function(id){ return cart[id] + ' × ' + byId(id).name; }).join(', ');
+    var d = {name:$('#fName').value.trim(), phone:$('#fPhone').value.trim(), city:$('#fCity').value.trim(), address:$('#fAddr').value.trim(),
+      payment:payById(payId).label, advanceVia: payId === 'cod' ? payById($('#advVia').value || 'ep').label : '',
+      total:cartTotal(), dueNow:dueNow(), items:items};
+    var sig = JSON.stringify(d) + proofData.length;
+    if (sig === orderSig) return; /* same order tapped twice */
+    orderSig = sig;
+    orderId = Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+    d.orderId = orderId; d.screenshot = proofData;
+    try { fetch(BAGZEE_ENDPOINT, {method:'POST', mode:'no-cors', body:JSON.stringify(d)}).catch(function(){ orderSig = ''; }); }
+    catch(err){ orderSig = ''; }
+  }
   $('#waOrder').addEventListener('click', function(e){
     if (!ready()){ e.preventDefault(); return; }
+    recordOrder();
     var st = $('#status');
     st.textContent = 'WhatsApp opened with your order. Press send there to place it.' + (proofData ? ' Attach your payment screenshot in the chat.' : '');
   });

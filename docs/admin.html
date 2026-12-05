@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>BagZee Admin</title>
+<style>
+:root{--bg:#faf7f2;--card:#fff;--ink:#1c1917;--muted:#6b645e;--line:#e5d6c2;--brand:#2c1e13;--accent:#8c643e}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 system-ui,-apple-system,'Segoe UI',Roboto,sans-serif}
+[hidden]{display:none!important}
+header{background:var(--brand);color:#fff;padding:14px 16px;display:flex;justify-content:space-between;align-items:center;gap:12px}
+header b{font-family:Georgia,serif;font-size:1.25rem}
+main{max-width:1000px;margin:0 auto;padding:20px 16px 60px}
+input,select,button{font:inherit;padding:10px 12px;border:1px solid var(--line);border-radius:8px;background:var(--card);color:var(--ink);max-width:100%}
+button{cursor:pointer;background:var(--accent);color:#fff;border-color:var(--accent)}
+#login{max-width:360px;margin:40px auto;display:grid;gap:12px}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin:14px 0}
+.stat,.ord{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:14px;min-width:0}
+.stat span{color:var(--muted);font-size:.8rem;display:block}
+.stat b{font-size:1.4rem}
+.tools{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:14px}
+.tools input{flex:1 1 200px}
+.ord{margin-bottom:10px;display:grid;grid-template-columns:1fr 1fr auto;gap:14px;overflow-wrap:anywhere}
+.ord>*{min-width:0}
+.ord.new{border-color:var(--accent);border-width:2px}
+.ord p{margin:0;color:var(--muted);font-size:.9rem}
+.msg{color:var(--muted);font-size:.9rem;min-height:1.4em}
+@media(max-width:700px){.stats{grid-template-columns:1fr 1fr}.ord{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<header><b>BagZee Admin</b><button type="button" id="logout" hidden>Log out</button></header>
+<main>
+  <form id="login">
+    <label for="key">Admin password</label>
+    <input id="key" type="password" autocomplete="current-password" required>
+    <button>Log in</button>
+  </form>
+  <p class="msg" id="msg" role="status"></p>
+  <section id="dash" hidden>
+    <div class="stats">
+      <div class="stat"><span>New</span><b id="sNew">0</b></div>
+      <div class="stat"><span>In progress</span><b id="sProg">0</b></div>
+      <div class="stat"><span>Today</span><b id="sToday">0</b></div>
+      <div class="stat"><span>Delivered sales</span><b id="sSales">PKR 0</b></div>
+    </div>
+    <div class="tools">
+      <input id="q" type="search" placeholder="Search name, phone or city" aria-label="Search orders">
+      <select id="filter" aria-label="Filter by status"><option>All</option></select>
+    </div>
+    <div id="orders"></div>
+  </section>
+</main>
+<script src="config.js"></script>
+<script>
+(function(){
+  var STATUSES = ['New','Confirmed','Dispatched','Delivered','Cancelled'], EVERY = 20000;
+  var key = '', orders = [], timer = null, session = 0;
+  function $(id){ return document.getElementById(id); }
+  function esc(v){ return String(v == null ? '' : v).replace(/[&<>"']/g, function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+  function pkr(n){ return 'PKR ' + (Number(n) || 0).toLocaleString('en-US'); }
+  function say(t){ $('msg').textContent = t; }
+  var ERR = {denied:'Wrong password.', locked:'Too many wrong tries. Wait 15 minutes.', setup:'Set ADMIN_KEY (10 characters or more) in the Apps Script properties.'};
+
+  // A plain-text body keeps this a "simple" request, which Apps Script accepts from other sites.
+  function call(body){
+    body.key = key;
+    return fetch(BAGZEE_ENDPOINT, {method:'POST', body:JSON.stringify(body)})
+      .then(function(r){ return r.json(); })
+      .then(function(j){ if (!j.ok) { var e = new Error(j.error); e.code = j.error; throw e; } return j; });
+  }
+  function logout(msg){
+    session++; clearTimeout(timer); key = ''; orders = [];
+    try { sessionStorage.removeItem('bz-admin'); } catch(e){}
+    $('dash').hidden = true; $('logout').hidden = true; $('login').hidden = false; $('orders').innerHTML = '';
+    say(msg || '');
+  }
+  function refresh(){
+    var mine = session; clearTimeout(timer);
+    call({action:'list'}).then(function(j){
+      if (mine !== session) return;
+      orders = j.orders;
+      try { sessionStorage.setItem('bz-admin', key); } catch(e){}
+      $('login').hidden = true; $('dash').hidden = false; $('logout').hidden = false;
+      say('Updated ' + new Date().toLocaleTimeString() + ' · refreshes every 20 seconds');
+      render(); timer = setTimeout(refresh, EVERY);
+    }).catch(function(e){
+      if (mine !== session) return;
+      if (ERR[e.code]) { logout(ERR[e.code]); return; }
+      say('Could not reach the order sheet. Trying again. Check the URL in config.js if this continues.');
+      timer = setTimeout(refresh, EVERY);
+    });
+  }
+  function render(){
+    if (document.activeElement && document.activeElement.hasAttribute('data-id')) return;
+    var n = 0, prog = 0, today = 0, sales = 0, now = new Date().toDateString();
+    orders.forEach(function(o){
+      if (o.status === 'New') n++;
+      if (o.status === 'Confirmed' || o.status === 'Dispatched') prog++;
+      if (new Date(o.time).toDateString() === now) today++;
+      if (o.status === 'Delivered') sales += o.total;
+    });
+    $('sNew').textContent = n; $('sProg').textContent = prog; $('sToday').textContent = today; $('sSales').textContent = pkr(sales);
+    var q = $('q').value.trim().toLowerCase(), f = $('filter').value;
+    var list = orders.filter(function(o){ return (f === 'All' || o.status === f) && (!q || (o.name+' '+o.phone+' '+o.city).toLowerCase().indexOf(q) > -1); });
+    $('orders').innerHTML = list.map(function(o){
+      var shot = /^https:\/\//.test(o.screenshot) ? '<p><a href="'+esc(o.screenshot)+'" target="_blank" rel="noopener">Payment screenshot</a></p>' : '<p>No screenshot</p>';
+      return '<article class="ord'+(o.status==='New'?' new':'')+'">'+
+        '<div><b>'+esc(o.name)+'</b><p>'+esc(o.phone)+'</p><p>'+esc(o.address)+', '+esc(o.city)+'</p><p>'+esc(new Date(o.time).toLocaleString())+'</p></div>'+
+        '<div><p>'+esc(o.items)+'</p><p>'+esc(o.payment)+(o.advanceVia?' · advance via '+esc(o.advanceVia):'')+'</p>'+shot+'</div>'+
+        '<div><b>'+esc(pkr(o.total))+'</b><p>Pay now: '+esc(pkr(o.dueNow))+'</p><select data-id="'+esc(o.id)+'" aria-label="Order status">'+
+        STATUSES.map(function(s){ return '<option'+(s===o.status?' selected':'')+'>'+s+'</option>'; }).join('')+'</select></div></article>';
+    }).join('') || '<p class="msg">No orders to show.</p>';
+  }
+  STATUSES.forEach(function(s){ $('filter').add(new Option(s)); });
+  $('q').addEventListener('input', render);
+  $('filter').addEventListener('change', render);
+  $('orders').addEventListener('change', function(e){
+    var id = e.target.getAttribute('data-id'); if (!id) return;
+    var status = e.target.value; e.target.blur(); say('Saving…');
+    call({action:'status', id:id, status:status}).then(refresh, function(){ say('Status was not saved. Try again.'); render(); });
+  });
+  $('login').addEventListener('submit', function(e){
+    e.preventDefault();
+    if (typeof BAGZEE_ENDPOINT !== 'string' || !BAGZEE_ENDPOINT) { say('Paste your Web app URL in config.js first.'); return; }
+    key = $('key').value; $('key').value = ''; session++; say('Checking…'); refresh();
+  });
+  $('logout').addEventListener('click', function(){ logout('Logged out.'); });
+  try { key = sessionStorage.getItem('bz-admin') || ''; } catch(e){}
+  if (key && BAGZEE_ENDPOINT) refresh();
+})();
+</script>
+</body>
+</html>
