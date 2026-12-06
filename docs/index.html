@@ -613,7 +613,7 @@ footer{background:#1b110b}
         <button class="link-btn" type="button" id="proofRm" hidden>Remove screenshot</button>
         <small id="proofHelp"></small>
       </div>
-      <p style="font-size:.78rem;color:var(--s500)">When you tap Send order, your details and screenshot are saved so we can process your order.</p>
+      <p id="saveNote" hidden style="font-size:.78rem;color:var(--s500)">When you tap Send order, your details and screenshot are saved so we can process your order.</p>
       <textarea id="summary" readonly hidden></textarea>
     </form>
   </div>
@@ -1105,6 +1105,7 @@ footer{background:#1b110b}
   $('#q').addEventListener('input', function(e){ query = e.target.value; shown = PAGE; renderGrid(); });
   $('#sort').addEventListener('change', function(e){ sort = e.target.value; shown = PAGE; renderGrid(); });
 
+  $('#saveNote').hidden = !(typeof BAGZEE_ENDPOINT === 'string' && BAGZEE_ENDPOINT);
   renderPay(); renderPayGrid(); renderGrid(); renderCart(); renderWish();
 })();
 </script>
