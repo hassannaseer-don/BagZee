@@ -431,7 +431,7 @@ footer{background:#1b110b}
 </head>
 <body>
 
-<div class="announce"><span>THE BAGZEE COLLECTION</span><span class="announce-dot">✦</span><a href="#collection" data-act="close">Find your everyday favourite</a></div>
+<div class="announce" id="announce"><span>THE BAGZEE COLLECTION</span><span class="announce-dot">✦</span><a href="#collection" data-act="close">Find your everyday favourite</a></div>
 
 <header class="site-head">
   <div class="container head-in">
@@ -700,6 +700,13 @@ footer{background:#1b110b}
   var SHOW_WAS = false;
   var WAS_PCT = 15;
 
+  /* New Year sale: SALE_PCT off every bag until SALE_END (Pakistan time). The sale turns itself off after that
+     date and prices go back to normal. Set SALE_PCT = 0 to stop it earlier. */
+  var SALE_PCT = 10;
+  var SALE_END = new Date('2027-01-05T23:59:59+05:00');
+  var SALE_ON = SALE_PCT > 0 && Date.now() <= SALE_END.getTime();
+  if (SALE_ON) SHOW_WAS = true;
+
   var RAW = [
     ['saddle','Brown Sugar Saddle Bag','Handbags',3550,['img/saddle-studio.webp','img/saddle-worn.webp','img/saddle-held.webp']],
     ['teddy','Black Teddy Tote Bag','Handbags',3850,['img/teddy-tote.webp']],
@@ -762,9 +769,10 @@ footer{background:#1b110b}
 
   var P = RAW.map(function(r, n){
     var imgs = Array.isArray(r[4]) ? r[4] : [r[4].indexOf('/') === -1 ? SRC + r[4] : r[4]];
-    var price = r[3] + MARKUP;
-    var was = Math.ceil(price * (1 + WAS_PCT/100) / 50) * 50;
-    return {id:r[0], name:r[1], type:r[2], price:price, was:was, off:Math.round((was-price)/was*100), imgs:imgs, n:n};
+    var price = r[3] + MARKUP, was, off;
+    if (SALE_ON){ was = price; price = Math.round(was * (100 - SALE_PCT) / 100); off = SALE_PCT; }
+    else { was = Math.ceil(price * (1 + WAS_PCT/100) / 50) * 50; off = Math.round((was-price)/was*100); }
+    return {id:r[0], name:r[1], type:r[2], price:price, was:was, off:off, imgs:imgs, n:n};
   });
   var CATS = [
     {t:'Handbags', sub:'Totes & shoulder bags', ico:'i-handbag'},
@@ -1031,7 +1039,7 @@ footer{background:#1b110b}
       '<div class="qv-info"><span class="eyebrow">'+p.type+'</span><h2>'+p.name+'</h2>'+priceHtml(p)+
       '<p class="qv-mat"><b>Delivery</b>3-4 working days after your order is confirmed</p>'+
       '<p class="qv-mat"><b>Material</b>'+(MAT[id]||'Ask us on WhatsApp for the exact material')+'</p>'+
-      '<p>'+(SHOW_WAS ? 'This is the pre-order price. ' : 'Pre-orders are open. ')+'Add this bag to your order list, or message us directly on WhatsApp.</p>'+
+      '<p>'+(SALE_ON ? 'New Year Sale price, ' + SALE_PCT + '% off until 5 January. ' : SHOW_WAS ? 'This is the pre-order price. ' : 'Pre-orders are open. ')+'Add this bag to your order list, or message us directly on WhatsApp.</p>'+
       '<div class="qv-actions">'+
         '<button class="btn primary block" type="button" data-act="add" data-id="'+id+'">Add to order</button>'+
         '<a class="btn wa block" href="'+wa(msg)+'" target="_blank" rel="noopener">'+ico('i-wa')+'Order on WhatsApp</a>'+
@@ -1106,6 +1114,7 @@ footer{background:#1b110b}
   $('#sort').addEventListener('change', function(e){ sort = e.target.value; shown = PAGE; renderGrid(); });
 
   $('#saveNote').hidden = !(typeof BAGZEE_ENDPOINT === 'string' && BAGZEE_ENDPOINT);
+  if (SALE_ON) $('#announce').innerHTML = '<span>New Year Sale</span><span class="announce-dot">✦</span><a href="#collection" data-act="close">' + SALE_PCT + '% off every bag until 5 January</a>';
   renderPay(); renderPayGrid(); renderGrid(); renderCart(); renderWish();
 })();
 </script>
